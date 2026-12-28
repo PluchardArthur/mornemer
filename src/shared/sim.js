@@ -4,13 +4,13 @@ import { ground, walk, tide, discAt, DISCS, SPAWNS, AIR, PROPS } from './world.j
 import { makeItem, rollRarity, reforge, forgeCost, derive, r1 } from './items.js';
 const R = Math.random, hyp = Math.hypot, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), num = v => Number.isFinite(v) ? v : 0;
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), f1 = v => Math.round(v * 100) / 100;
-export const INV = 40, POTIONS = 4;
+export const INV = 40, POTIONS = 4, GROUPE = 4;
 let NID = 1;
 export const newProfile = (name, cls) => ({ name, cls, lvl: 1, xp: 0, gold: 20, inv: [], eq: { arme: makeItem(R, 1, 0, cls, 'arme') }, q: {}, done: {}, pot: POTIONS, x: 0, z: 9, spec: -1 });
 
 export class Sim {
   constructor() {
-    this.t = 0; this.P = new Map(); this.E = new Map(); this.F = []; this.S = []; this.C = []; this.lowN = -1; this.wasLow = true;
+    this.t = 0; this.P = new Map(); this.E = new Map(); this.F = []; this.S = []; this.C = []; this.lowN = -1; this.wasLow = true; this.G = new Map();
     for (const [zone, type, n, l0, l1, c, inner] of SPAWNS) for (let i = 0; i < n; i++) {
       const d = DISCS.find(d => d.id === zone); let x, z, k = 0;
       do { const a = R() * 6.283, q = c ? Math.sqrt(R()) * c[2] : (inner || 5) + Math.sqrt(R()) * (d.r - 6 - (inner || 5)); x = (c ? c[0] : d.x) + Math.cos(a) * q; z = (c ? c[1] : d.z) + Math.sin(a) * q; }
@@ -25,19 +25,30 @@ export class Sim {
   }
   // ---------- joueurs ----------
   add(id, prof) {
-    const p = { id, pr: prof, x: num(prof.x), z: num(prof.z), a: 0, hp: 1, sh: 0, shT: 0, cd: [0, 0, 0, 0, 0], bcd: 0, dcd: 0, res: 0, out: [], lock: 0, inv: 0, root: 0, stun: 0, buff: 0, stealth: 0, mines: [], drops: [], opened: {}, bud: 2, lastT: this.t, pcd: 0, hitT: -99, air: 0, dirty: true, tgt: 0 };
+    const p = { id, pr: prof, x: num(prof.x), z: num(prof.z), a: 0, hp: 1, sh: 0, shT: 0, cd: [0, 0, 0, 0, 0], bcd: 0, dcd: 0, res: 0, out: [], lock: 0, inv: 0, root: 0, stun: 0, buff: 0, stealth: 0, mines: [], drops: [], opened: {}, bud: 2, lastT: this.t, pcd: 0, hitT: -99, air: 0, dirty: true, tgt: 0, g: 0, ask: new Map(), tr: null, rv: null };
     const h = ground(p.x, p.z); if (h === null || discAt(p.x, p.z)?.id === 'foret') { p.x = 0; p.z = 9; }
     this.calc(p); p.hp = p.D.hp; this.P.set(id, p); p.out.push({ k: 'warp', x: p.x, z: p.z, d: 0 }); return p;
   }
-  remove(id) { const p = this.P.get(id); if (p) { this.sync(p); this.P.delete(id); this.F = this.F.filter(f => f.own !== p); } return p?.pr; }
+  remove(id) { const p = this.P.get(id); if (p) { this.leaveG(p); this.endT(p, `${p.pr.name} est parti.`); this.sync(p); this.P.delete(id); this.F = this.F.filter(f => f.own !== p); } return p?.pr; }
   sync(p) { p.pr.x = f1(p.x); p.pr.z = f1(p.z); }
   calc(p) { const old = p.D?.hp; p.D = derive(p.pr); if (old) p.hp = Math.min(p.D.hp, p.hp + Math.max(0, p.D.hp - old)); p.dirty = true; }
   ev(x, z, o) { for (const p of this.P.values()) if (hyp(p.x - x, p.z - z) < 70) p.out.push(o); }
   msg(p, t, c) { p.out.push({ k: 'msg', t, c }); }
   handle(id, m) {
     const p = this.P.get(id); if (!p || !m || typeof m !== 'object') return;
-    const pr = p.pr;
+    const pr = p.pr; if (p.tr && ['sell', 'forge', 'eq', 'uneq', 'lockit', 'buy'].includes(m.t)) return this.msg(p, "Termine d'abord l'échange.", 'bad');
     switch (m.t) {
+      case 'who': p.out.push({ k: 'who', l: [...this.P.values()].map(q => [q.id, q.pr.name, q.pr.cls, q.pr.lvl, discAt(q.x, q.z)?.n || 'Passerelle', q.g ? 1 : 0, hyp(q.x - p.x, q.z - p.z) < 15 ? 1 : 0]) }); return;
+      case 'inv': return this.invite(p, this.P.get(String(m.id)), 'g');
+      case 'trade': return this.invite(p, this.P.get(String(m.id)), 't');
+      case 'yes': return this.yes(p, String(m.id), m.w === 't' ? 't' : 'g');
+      case 'no': p.ask.delete((m.w === 't' ? 't' : 'g') + m.id); return;
+      case 'quit': return this.leaveG(p);
+      case 'kick': { const G = this.G.get(p.g), q = this.P.get(String(m.id)); if (G && G.lead === p.id && q && q !== p && q.g === p.g) this.leaveG(q, 1); return; }
+      case 'rev': { const q = this.P.get(String(m.id)); if (this.can(p) && q && q !== p && q.hp <= 0 && hyp(q.x - p.x, q.z - p.z) < 5 && !p.rv) { p.rv = { q, t: 2.5, x: p.x, z: p.z, h: p.hitT }; this.msg(p, `Tu relèves ${q.pr.name}. Ne bouge plus.`); this.msg(q, `${p.pr.name} te relève.`); } return; }
+      case 'trset': return this.setT(p, m);
+      case 'trok': return this.okT(p);
+      case 'trx': return this.endT(p, 'Échange annulé.');
       case 'mv': return this.mv(p, m);
       case 'atk': return this.basic(p, m);
       case 'sk': return this.cast(p, m.i | 0, m);
@@ -58,8 +69,38 @@ export class Sim {
       }
       case 'spec': if (pr.lvl >= 10 && (m.i === 0 || m.i === 1)) { pr.spec = m.i; this.calc(p); } return;
       case 'res': if (p.hp <= 0) this.revive(p); return;
-      case 'chat': { const s = String(m.s || '').replace(/\s+/g, ' ').trim().slice(0, 140); if (s && this.t - (p.chatT ?? -9) > .8) { p.chatT = this.t; for (const q of this.P.values()) q.out.push({ k: 'chat', n: pr.name, s }); } return; }
+      case 'chat': { const s = String(m.s || '').replace(/\s+/g, ' ').trim().slice(0, 140); if (s && this.t - (p.chatT ?? -9) > .8) { p.chatT = this.t; if (m.g && !p.g) this.msg(p, "Tu n'es dans aucun groupe.", 'bad'); else for (const q of this.P.values()) if (!m.g || q.g === p.g) q.out.push({ k: 'chat', n: pr.name, i: p.id, s, g: m.g ? 1 : 0 }); } return; }
     }
+  }
+  // ---------- jouer ensemble ----------
+  mates(p) { return p.g ? this.G.get(p.g).m.map(i => this.P.get(i)).filter(Boolean) : [p]; }
+  invite(p, q, w) {
+    if (!q || q === p) return; const G = this.G.get(p.g);
+    if (w === 'g') { if (q.g) return this.msg(p, `${q.pr.name} a déjà un groupe.`, 'bad'); if (G && G.m.length >= GROUPE) return this.msg(p, 'Le groupe est complet.', 'bad'); if (G && G.lead !== p.id) return this.msg(p, 'Seul le chef de groupe peut inviter.', 'bad'); }
+    else { if (p.tr || q.tr) return this.msg(p, 'Un échange est déjà en cours.', 'bad'); if (hyp(q.x - p.x, q.z - p.z) > 15) return this.msg(p, `Rapproche-toi de ${q.pr.name}.`, 'bad'); }
+    if ((q.ask.get(w + p.id) || 0) > this.t) return this.msg(p, 'Demande déjà envoyée.', 'bad');
+    q.ask.set(w + p.id, this.t + 30); q.out.push({ k: 'ask', w, id: p.id, n: p.pr.name, l: p.pr.lvl, c: p.pr.cls }); this.msg(p, `Demande envoyée à ${q.pr.name}.`);
+  }
+  yes(p, id, w) {
+    const q = this.P.get(id), ok = (p.ask.get(w + id) || 0) > this.t; p.ask.delete(w + id); if (!q || !ok) return this.msg(p, "Cette demande n'est plus valable.", 'bad');
+    if (w === 't') { if (p.tr || q.tr || hyp(q.x - p.x, q.z - p.z) > 20) return this.msg(p, 'Échange impossible pour le moment.', 'bad'); const T = { s: { [p.id]: { ids: [], g: 0, ok: 0 }, [q.id]: { ids: [], g: 0, ok: 0 } }, p: [p, q] }; p.tr = q.tr = T; return this.showT(T); }
+    if (p.g) return this.msg(p, "Quitte d'abord ton groupe.", 'bad'); let G = this.G.get(q.g); if (G && (G.lead !== q.id || G.m.length >= GROUPE)) return this.msg(p, 'Le groupe est complet.', 'bad');
+    if (!G) { G = { id: NID++, lead: q.id, m: [q.id] }; q.g = G.id; this.G.set(G.id, G); } G.m.push(p.id); p.g = G.id; for (const o of this.mates(p)) this.msg(o, `${p.pr.name} rejoint le groupe.`, 'gold');
+  }
+  leaveG(p, kicked) {
+    const G = this.G.get(p.g); if (!G) return; for (const o of this.mates(p)) this.msg(o, kicked ? `${p.pr.name} est exclu du groupe.` : `${p.pr.name} quitte le groupe.`); G.m = G.m.filter(i => i !== p.id); p.g = 0;
+    if (G.lead === p.id) G.lead = G.m[0]; if (G.m.length < 2) { for (const i of G.m) { const o = this.P.get(i); if (o) o.g = 0; } this.G.delete(G.id); }
+  }
+  showT(T) { const V = p => { const s = T.s[p.id]; return { it: s.ids.map(i => p.pr.inv.find(o => o.id === i)).filter(Boolean), g: s.g, ok: s.ok }; }; for (const p of T.p) { const q = T.p.find(o => o !== p); p.out.push({ k: 'trade', n: q.pr.name, me: V(p), him: V(q) }); } }
+  setT(p, m) { const T = p.tr; if (!T) return; const s = T.s[p.id]; s.ids = [...new Set(Array.isArray(m.ids) ? m.ids.slice(0, 8).map(String) : [])].filter(i => p.pr.inv.some(o => o.id === i && !o.k)); s.g = clamp(Math.floor(num(m.g)), 0, p.pr.gold); for (const k in T.s) T.s[k].ok = 0; this.showT(T); }
+  endT(p, why) { const T = p.tr; if (!T) return; for (const o of T.p) { o.tr = null; o.out.push({ k: 'trade' }); if (why) this.msg(o, why); } }
+  okT(p) {
+    const T = p.tr; if (!T) return; T.s[p.id].ok = 1; const [a, b] = T.p, A = T.s[a.id], B = T.s[b.id]; if (!A.ok || !B.ok) return this.showT(T);
+    const take = (o, s) => s.ids.map(i => o.pr.inv.find(x => x.id === i && !x.k)), ia = take(a, A), ib = take(b, B);
+    if (ia.includes(undefined) || ib.includes(undefined) || a.pr.gold < A.g || b.pr.gold < B.g) return this.endT(p, 'Échange annulé : un objet a changé.');
+    if (a.pr.inv.length - ia.length + ib.length > INV || b.pr.inv.length - ib.length + ia.length > INV) { A.ok = B.ok = 0; for (const o of T.p) this.msg(o, "Il n'y a pas assez de place dans un des inventaires.", 'bad'); return this.showT(T); }
+    a.pr.inv = a.pr.inv.filter(i => !ia.includes(i)).concat(ib); b.pr.inv = b.pr.inv.filter(i => !ib.includes(i)).concat(ia); a.pr.gold += B.g - A.g; b.pr.gold += A.g - B.g; a.dirty = b.dirty = true;
+    this.endT(p, 'Échange conclu.'); this.onSave?.([a.id, b.id]);
   }
   at(p, npc) { const n = NPCS[npc]; return n && p.hp > 0 && hyp(n.x - p.x, n.z - p.z) < 6; }
   mv(p, m) {
@@ -167,11 +208,12 @@ export class Sim {
   die(e, killer, sk) {
     this.E.delete(e.id); this.F = this.F.filter(f => f.own !== e); this.ev(e.x, e.z, { k: 'die', id: e.id, x: f1(e.x), z: f1(e.z), y: e.type });
     if (!e.own) { (this.resp ||= []).push({ t: this.t + (e.T.boss ? 75 : e.T.elite ? 40 : 20), e }); }
-    for (const [p, v] of e.dmg) {
-      if (!this.P.has(p.id) || (v < e.mh * .05 && p !== killer)) continue; const D = p.D;
+    const cred = new Set(); for (const [p, v] of e.dmg) if (this.P.has(p.id) && (v >= e.mh * .05 || p === killer)) { cred.add(p); for (const q of this.mates(p)) if (q.hp > 0 && hyp(q.x - e.x, q.z - e.z) < 60) cred.add(q); } // tout le groupe proche est récompensé
+    for (const p of cred) {
+      const D = p.D;
       if (D.fx.maree && p === killer) this.heal(p, p, D.hp * .08); if (D.fx.cloche) p.cd[4] = Math.max(0, p.cd[4] - 2);
       if (e.type === 'corail') continue;
-      const dl = p.pr.lvl - e.l, k = dl > 4 ? .2 : dl > 2 ? .6 : 1; this.xp(p, Math.round((11 + e.l * 6) * e.T.xp * k * (e.own ? .4 : 1)));
+      const dl = p.pr.lvl - e.l, k = dl > 4 ? .2 : dl > 2 ? .6 : dl < -6 ? .3 : 1; this.xp(p, Math.round((11 + e.l * 6) * e.T.xp * k * (e.own ? .4 : 1)));
       const g = Math.round((2 + e.l * 1.3) * (e.T.boss ? 18 : e.T.elite ? 3 : 1) * (.7 + R() * .6)); p.pr.gold += g; p.dirty = true;
       const boss = e.T.boss, n = boss ? 3 : e.T.elite ? 1 : R() < .3 ? 1 : 0;
       for (let i = 0; i < n; i++) this.drop(p, e.x + (R() - .5) * 3, e.z + (R() - .5) * 3, makeItem(R, clamp(e.l + (boss ? 1 : 0), 1, LVL_MAX), rollRarity(R, boss ? 5 : e.T.elite ? 2 : 1, boss ? 2 : 0), p.pr.cls));
@@ -233,6 +275,8 @@ export class Sim {
   stepP(p, dt, T) {
     for (const k of ['bcd', 'dcd', 'lock', 'inv', 'root', 'stun', 'buff', 'stealth', 'pcd']) if (p[k] > 0) p[k] -= dt;
     for (let i = 0; i < 5; i++) if (p.cd[i] > 0) p.cd[i] -= dt;
+    if (p.tr) { const q = p.tr.p.find(o => o !== p); if (p.hp <= 0 || hyp(q.x - p.x, q.z - p.z) > 25) this.endT(p, 'Échange annulé : trop loin.'); }
+    if (p.rv) { const r = p.rv; if (r.q.hp > 0 || !this.P.has(r.q.id) || p.hp <= 0 || p.hitT !== r.h || hyp(p.x - r.x, p.z - r.z) > 1) { p.rv = null; if (r.q.hp <= 0) this.msg(p, 'Réanimation interrompue.', 'bad'); } else if ((r.t -= dt) <= 0) { const q = r.q; p.rv = null; q.hp = q.D.hp * .4; q.inv = 2.5; q.stun = q.root = 0; q.dirty = true; q.out.push({ k: 'warp', x: q.x, z: q.z, d: 0 }); this.ev(q.x, q.z, { k: 'up', id: q.id, x: f1(q.x), z: f1(q.z) }); } }
     if (p.shT > 0 && (p.shT -= dt) <= 0) p.sh = 0; p.bud = Math.min(p.bud + p.D.spd * 1.2 * dt, 3.4); if (p.hp <= 0) return;
     const d = discAt(p.x, p.z);
     if (d?.safe) { if (p.pr.pot < POTIONS) { p.pr.pot = POTIONS; p.dirty = true; } p.hp = Math.min(p.D.hp, p.hp + p.D.hp * .08 * dt); } else if (this.t - p.hitT > 6) p.hp = Math.min(p.D.hp, p.hp + p.D.hp * .03 * dt);
@@ -256,11 +300,12 @@ export class Sim {
     const far = hyp(e.x - e.hx, e.z - e.hz), p = far > (T.boss ? 26 : 34) ? null : this.target(e);
     if (!p) {
       if (far > 2.5 && (e.dmg.size || e.back || far > 9)) { e.back = 1; this.go(e, e.hx, e.hz, 1.6, dt); e.hp = Math.min(e.mh, e.hp + e.mh * .15 * dt); e.st = 'walk'; }
-      else { e.back = 0; if (e.dmg.size) { e.dmg.clear(); e.hp = e.mh; } e.wt -= dt; if (e.wt < 0) { e.wt = 3 + R() * 5; e.wx = T.boss ? e.hx : e.hx + (R() - .5) * 8; e.wz = T.boss ? e.hz : e.hz + (R() - .5) * 8; } if (e.wx !== undefined && hyp(e.wx - e.x, e.wz - e.z) > .6 && T.spd) { this.go(e, e.wx, e.wz, .35, dt); e.st = 'walk'; } else e.st = 'idle'; }
+      else { e.back = 0; if (e.dmg.size || e.woke) { e.dmg.clear(); e.woke = 0; e.ph = 1; if (e.sn > 1) e.mh = e.bh; e.sn = 1; e.hp = e.mh; } e.wt -= dt; if (e.wt < 0) { e.wt = 3 + R() * 5; e.wx = T.boss ? e.hx : e.hx + (R() - .5) * 8; e.wz = T.boss ? e.hz : e.hz + (R() - .5) * 8; } if (e.wx !== undefined && hyp(e.wx - e.x, e.wz - e.z) > .6 && T.spd) { this.go(e, e.wx, e.wz, .35, dt); e.st = 'walk'; } else e.st = 'idle'; }
       if (far > 34) { e.dmg.clear(); e.taunt = null; } return;
     }
     if (e.back) { if (far > 6) { this.go(e, e.hx, e.hz, 1.6, dt); return; } e.back = 0; }
     if (T.boss && !e.woke) { e.woke = 1; this.ev(e.x, e.z, { k: 'boss', y: e.type }); }
+    if (T.boss) { let n = 0; for (const q of this.P.values()) if (hyp(q.x - e.x, q.z - e.z) < 45) n++; e.bh ||= e.mh; if (n > (e.sn || 1)) { const k = e.hp / e.mh; e.sn = Math.min(n, 8); e.mh = Math.round(e.bh * (1 + .65 * (e.sn - 1))); e.hp = e.mh * k; } } // les boss s'adaptent au nombre de joueurs
     const tx = p.dec ? p.dec.x : p.x, tz = p.dec ? p.dec.z : p.z, d = hyp(tx - e.x, tz - e.z) - .4; const fa = Math.atan2(tx - e.x, tz - e.z);
     const ph = e.hp > e.mh * .66 ? 1 : e.hp > e.mh * .33 ? 2 : 3; if (T.boss && ph !== (e.ph || 1)) { e.ph = ph; this.ev(e.x, e.z, { k: 'phase', y: e.type, ph }); }
     if (e.gcd <= 0) for (let i = T.atk.length - 1; i >= 0; i--) { const A = T.atk[i]; if (e.cd[i] > 0 || d > A.range + T.r * .5 || (A.min && d < A.min) || (A.ph && ph < A.ph)) continue; e.a = fa; e.cd[i] = A.cd * (.9 + R() * .3); e.gcd = .5 + (T.boss ? .2 : R() * .5); this.attack(e, A, p, tx, tz); return; }
@@ -311,9 +356,10 @@ export class Sim {
     const p = this.P.get(id); if (!p) return null; const N = o => hyp(o.x - p.x, o.z - p.z) < 75, T = this.T || tide(this.t), under = p.air > 0;
     const o = { t: 's', T: f1(this.t), me: { hp: Math.ceil(p.hp), mh: p.D.hp, sh: Math.round(p.sh), res: p.pr.cls === 'poudrier' ? p.mines.length * 25 : p.pr.cls === 'chantemaree' ? (p.flux ? 0 : 100) : Math.round(p.res), cd: p.cd.map(c => c > 0 ? r1(c) : 0), dcd: p.dcd > 0 ? r1(p.dcd) : 0, pcd: p.pcd > 0 ? r1(p.pcd) : 0, no: p.root > 0 || p.stun > 0 ? 1 : 0, buff: p.buff > 0 ? 1 : 0, stl: p.stealth > 0 ? 1 : 0, air: under ? r1(p.air) : 0, spd: r1(p.D.spd), tgt: p.tgt },
       p: [...this.P.values()].filter(N).map(q => [q.id, q.pr.name, q.pr.cls, q.pr.lvl, f1(q.x), f1(q.z), f1(q.a), Math.round(q.hp / q.D.hp * 100), q.sh > 0 ? 1 : 0, q.stealth > 0 ? 1 : 0]),
-      e: [...this.E.values()].filter(N).map(e => [e.id, e.type, e.l, f1(e.x), f1(e.z), f1(e.a), Math.max(0, e.hp), e.mh, e.st[0], e.slow ? 1 : 0]),
+      e: [...this.E.values()].filter(N).map(e => [e.id, e.type, e.l, f1(e.x), f1(e.z), f1(e.a), Math.max(0, Math.round(e.hp)), e.mh, e.st[0], e.slow ? 1 : 0]),
       f: this.F.filter(f => hyp(f.x - p.x, f.z - p.z) < 60 + (f.safe ? 60 : 0)).map(f => ({ i: f.id, s: f.sh, x: f1(f.x), z: f1(f.z), r: f.r, ri: f.ri, a: f.a !== undefined ? f1(f.a) : undefined, l: f.len, w: f.wd, t: f1(f.t), d: f.delay, u: f.dur, h: f.foe, c: f.c, q: f.safe })),
       s: this.S.filter(N).map(s => [s.id, f1(s.x), f1(s.z), f1(s.a), s.c, s.v]), c: this.C.filter(c => N(c)).map(c => [c.id, c.x, c.z, p.opened[c.id] ? 1 : 0]), d: p.drops.map(d => [d.id, d.x, d.z, d.it.r]) };
+    if (p.g) { const G = this.G.get(p.g); o.g = this.mates(p).map(q => [q.id, q.pr.name, q.pr.cls, q.pr.lvl, Math.ceil(q.hp / q.D.hp * 100), f1(q.x), f1(q.z), G.lead === q.id ? 1 : 0]); }
     if (p.out.length) { o.ev = p.out.slice(-80); p.out = []; }
     if (p.dirty) { p.dirty = false; const { x, z, ...pr } = p.pr; o.pr = pr; o.D = p.D; }
     return o;

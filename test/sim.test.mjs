@@ -33,3 +33,22 @@ test('quête principale jouable du début à la fin', () => {
   } assert.equal(p.pr.camp, 'sourds');
 });
 if (process.env.BAL) { for (const [y, l] of [['crabe', 1], ['crabe', 3], ['pilleur', 4], ['anguille', 7], ['jardinier', 8], ['mere', 11], ['automate', 12], ['carillonneur', 15]]) { const o = []; for (const c in CLASSES) { let w = 0, t = 0, h = 0; const n = 10; for (let i = 0; i < n; i++) { const r = bot(c, y, l, 240, l > 1); w += r.win; t += r.t; h += r.hp; } o.push(`${c.slice(0, 5)} ${w}/${n} ${Math.round(t / n)}s ${Math.round(h / n)}%`); } console.log(y, l, '|', o.join(' | ')); } }
+
+const party = n => { const s = new Sim(), P = []; s.step(.05); for (let i = 0; i < n; i++) { const p = s.add('p' + i, newProfile('J' + i, 'briselame')); p.x = i; P.push(p); } return [s, P]; };
+test('groupe : 4 au plus, récompenses partagées, départ du chef', () => {
+  const [s, P] = party(5); for (let i = 1; i < 5; i++) { s.handle('p0', { t: 'inv', id: 'p' + i }); s.handle('p' + i, { t: 'yes', id: 'p0', w: 'g' }); } assert.equal(s.mates(P[0]).length, 4); assert.equal(P[4].g, 0);
+  P[1].pr.q.m1 = { s: 0, n: 0 }; const e = s.spawn('crabe', 0, 5, 1, 'quai'); P[3].x = 200; s.hit(P[0], e, 999, {}, 0); assert.ok(P[1].pr.xp > 0); assert.equal(P[1].pr.q.m1.n, 1); assert.equal(P[3].pr.xp, 0); assert.equal(P[4].pr.xp, 0);
+  s.remove('p0'); assert.equal(s.G.get(P[1].g).lead, 'p1'); s.handle('p2', { t: 'quit' }); s.handle('p3', { t: 'quit' }); assert.equal(P[1].g, 0); assert.equal(s.G.size, 0);
+  s.handle('p1', { t: 'yes', id: 'p2', w: 'g' }); assert.equal(P[1].g, 0, 'accepter sans invitation');
+});
+test('échange : double validation, aucun objet dupliqué ni perdu', () => {
+  const [s, [a, b]] = party(2), I = makeItem(Math.random, 1, 1, 'poudrier'), K = makeItem(Math.random, 1, 2, 'poudrier'); K.k = 1; a.pr.inv.push(I, K); a.pr.gold = 50;
+  s.handle('p0', { t: 'trade', id: 'p1' }); s.handle('p1', { t: 'yes', id: 'p0', w: 't' }); assert.ok(a.tr); s.handle('p0', { t: 'trset', ids: [I.id, K.id, I.id, 'x'], g: 9999 }); assert.deepEqual(a.tr.s.p0.ids, [I.id]); assert.equal(a.tr.s.p0.g, 50);
+  s.handle('p1', { t: 'trok' }); s.handle('p0', { t: 'trset', ids: [I.id], g: -5 }); s.handle('p0', { t: 'trok' }); assert.ok(a.tr, 'un changement annule la validation adverse'); s.handle('p0', { t: 'sell', ids: [I.id] }); assert.equal(a.pr.inv.length, 2);
+  s.handle('p1', { t: 'trok' }); assert.equal(a.tr, null); assert.deepEqual(b.pr.inv.map(i => i.id), [I.id]); assert.deepEqual(a.pr.inv.map(i => i.id), [K.id]); assert.equal(a.pr.gold + b.pr.gold, 70);
+  s.handle('p0', { t: 'trade', id: 'p1' }); s.handle('p1', { t: 'yes', id: 'p0', w: 't' }); s.remove('p1'); assert.equal(a.tr, null);
+});
+test('réanimation et boss adaptés au nombre de joueurs', () => {
+  const [s, [a, b]] = party(2); b.hp = 0; s.handle('p0', { t: 'rev', id: 'p1' }); for (let i = 0; i < 60; i++) s.step(.05); assert.ok(b.hp > 0);
+  const e = [...s.E.values()].find(e => e.type === 'mere'), h = e.mh; for (const p of [a, b]) { p.x = e.x + 3; p.z = e.z; p.inv = 99; } s.step(.05); s.step(.05); assert.equal(e.mh, Math.round(h * 1.65)); for (const p of [a, b]) { p.x = 0; p.z = 0; } for (let i = 0; i < 400; i++) s.step(.05); assert.equal(e.mh, h);
+});

@@ -23,8 +23,12 @@ npm run deploy   # mise en ligne sur Cloudflare
 
 Le serveur décide du combat, du butin et de l'inventaire. Le mode solo exécute la même simulation dans le navigateur.
 
+## Multijoueur
+
+Groupes de 4 (expérience et quêtes partagées à moins de 60 m), réanimation, échanges validés par les deux joueurs, discussion générale et de groupe, liste des joueurs. Les boss gagnent 65 % de vie par joueur supplémentaire. `outils/reseau.mjs` teste un serveur lancé.
+
 ## Limites actuelles
 
 - Un seul monde, 50 joueurs au plus. Cette charge n'a pas été testée.
-- Pas de comptes : le personnage en ligne est lié au navigateur par un jeton.
-- Pas de groupes formels, d'échanges entre joueurs, de manette ni de commandes tactiles.
+- Pas de comptes : le personnage en ligne est lié au navigateur, avec un code de reprise secret pour changer d'appareil.
+- Pas de manette ni de commandes tactiles.

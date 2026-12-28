@@ -1,7 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { Sim, newProfile } from '../src/shared/sim.js';
 import { CLASSES } from '../src/shared/data.js';
-const MAX = 50, STEP = 1 / 15;
+const MAX = 50, STEP = 1 / 15, SITES = ['mornemer.pages.dev']; // autres adresses autorisées à rejoindre ce serveur
 export default {
   async fetch(req, env) {
     const u = new URL(req.url);
@@ -13,9 +13,9 @@ export default {
 export class Monde extends DurableObject {
   constructor(ctx, env) { super(ctx, env); this.cl = new Map(); this.iv = null; this.n = 0; ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS perso (cle TEXT PRIMARY KEY, data TEXT NOT NULL, maj INTEGER NOT NULL)'); }
   fetch(req) {
-    if (new URL(req.url).pathname === '/api/etat') return Response.json({ joueurs: this.cl.size, max: MAX });
+    if (new URL(req.url).pathname === '/api/etat') { const o = req.headers.get('Origin'), ok = o && URL.canParse(o) && SITES.includes(new URL(o).host); return Response.json({ joueurs: this.cl.size, max: MAX }, { headers: ok ? { 'Access-Control-Allow-Origin': o, Vary: 'Origin' } : {} }); }
     if (req.headers.get('Upgrade') !== 'websocket') return new Response('WebSocket attendu', { status: 426 });
-    const o = req.headers.get('Origin'); if (o && new URL(o).host !== new URL(req.url).host) return new Response('Origine refusée', { status: 403 });
+    const o = req.headers.get('Origin'), h = o && URL.canParse(o) ? new URL(o).host : o; if (o && h !== new URL(req.url).host && !SITES.includes(h)) return new Response('Origine refusée', { status: 403 });
     const [a, b] = Object.values(new WebSocketPair()); b.accept(); let id = null, tok = 60, last = Date.now();
     b.addEventListener('message', e => {
       const n = Date.now(); tok = Math.min(60, tok + (n - last) * .05); last = n; if (--tok < 0) return; // limite : 50 messages/s
@@ -31,7 +31,7 @@ export class Monde extends DurableObject {
     const name = String(m.name || '').replace(/[^\p{L}\p{N} '’-]/gu, '').trim().slice(0, 16) || 'Anonyme', cle = m.k + ':' + m.cls;
     const old = [...this.cl].find(([, c]) => c.cle === cle); if (old) { this.leave(old[0], old[1].ws); old[1].ws.close(4000, 'Connecté ailleurs'); }
     if (this.cl.size >= MAX) return no('Cordefosse est pleine. Réessaie dans un instant, ou joue en solo.');
-    this.sim ||= new Sim(); const row = this.ctx.storage.sql.exec('SELECT data FROM perso WHERE cle = ?', cle).toArray()[0], pr = row ? JSON.parse(row.data) : newProfile(name, m.cls); pr.name = name;
+    if (!this.sim) { this.sim = new Sim(); this.sim.onSave = ids => ids.forEach(i => this.save(i)); } const row = this.ctx.storage.sql.exec('SELECT data FROM perso WHERE cle = ?', cle).toArray()[0], pr = row ? JSON.parse(row.data) : newProfile(name, m.cls); pr.name = name;
     const id = 'j' + ++this.n; this.cl.set(id, { ws, cle }); this.sim.add(id, pr); ws.send(JSON.stringify({ t: 'hi', id }));
     if (!this.iv) { this.last = Date.now(); this.k = 0; this.iv = setInterval(() => this.tick(), 66); } return id;
   }
