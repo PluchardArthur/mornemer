@@ -206,7 +206,7 @@ export class Sim {
   use(p, m) {
     if (p.hp <= 0) return;
     if (m.o) { const o = Object.hasOwn(OBJ, m.o) && OBJ[m.o]; if (!o || hyp(o.x - p.x, o.z - p.z) > 7) return; for (const id in p.pr.q) { const S = QUESTS[id].steps[p.pr.q[id].s]; if (S?.k === 'use' && S.o === m.o) { if (S.ch) { if (m.ch !== S.ch[0] && m.ch !== S.ch[2]) return; p.pr.fin = m.ch; this.ev(p.x, p.z, { k: 'bell' }); } this.ev(p.x, p.z, { k: 'used', o: m.o }); return this.next(p, id); } } return; }
-    if (m.c) { const c = this.C.find(c => c.id === m.c); if (!c || p.opened[c.id] || hyp(c.x - p.x, c.z - p.z) > 4) return; p.opened[c.id] = 1; const g = Math.round(10 + c.l * 4 * (.7 + R())); p.pr.gold += g; this.msg(p, `Coffre : +${g} sols`, 'gold'); this.drop(p, c.x + R() - .5, c.z + 1.4, makeItem(R, clamp(c.l, 1, LVL_MAX), rollRarity(R, 2.2, 1), p.pr.cls)); p.dirty = true; p.out.push({ k: 'chest' }); }
+    if (m.c) { const c = this.C.find(c => c.id === m.c); if (!c || p.opened[c.id] || hyp(c.x - p.x, c.z - p.z) > 6) return; p.opened[c.id] = 1; const g = Math.round(10 + c.l * 4 * (.7 + R())); p.pr.gold += g; this.msg(p, `Coffre : +${g} sols`, 'gold'); this.drop(p, c.x + R() - .5, c.z + 1.4, makeItem(R, clamp(c.l, 1, LVL_MAX), rollRarity(R, 2.2, 1), p.pr.cls)); p.dirty = true; p.out.push({ k: 'chest' }); }
   }
   equip(p, id) {
     const pr = p.pr, i = pr.inv.findIndex(x => x.id === id), it = pr.inv[i]; if (!it) return; if (it.l > pr.lvl + 1) return this.msg(p, `Niveau ${it.l - 1} requis.`, 'bad');

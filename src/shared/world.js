@@ -73,6 +73,6 @@ export function walk(x, z, dx, dz) {
   return [x, z];
 }
 export const SPAWNS = [ // zone, type, nombre, niveaux, [centre x, z, rayon]
-  ['quai', 'crabe', 9, 1, 2], ['jardins', 'crabe', 15, 2, 5], ['jardins', 'pilleur', 5, 3, 5], ['marche', 'pilleur', 14, 4, 7], ['marche', 'anguille', 4, 5, 7],
+  ['quai', 'crabe', 7, 1, 2], ['jardins', 'crabe', 15, 2, 5], ['jardins', 'pilleur', 5, 3, 5], ['marche', 'pilleur', 14, 4, 7], ['marche', 'anguille', 4, 5, 7],
   ['foret', 'anguille', 13, 7, 10], ['foret', 'crabe', 8, 7, 9], ['foret', 'pilleur', 7, 8, 11], ['foret', 'jardinier', 5, 8, 11], ['foret', 'mere', 1, 11, 11, [2, 164, 1]],
   ['beffroi', 'automate', 6, 12, 14, null, 15], ['beffroi', 'anguille', 5, 12, 13, null, 15], ['beffroi', 'carillonneur', 1, 15, 15, [104, 158, 1]]];
