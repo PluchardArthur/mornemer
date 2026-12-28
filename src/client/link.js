@@ -11,7 +11,7 @@ export function solo(name, cls, on) {
 const SRV = location.host === 'mornemer.pages.dev' ? 'https://mornemer.arthurpluchard.workers.dev' : ''; // l'adresse pages.dev partage le même monde
 export const code = () => { let tk = ls.get('mornemer.jeton'); if (!/^[0-9a-f]{32}$/.test(tk)) { tk = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join(''); ls.set('mornemer.jeton', tk); } return tk; };
 export const setCode = c => { c = c.replace(/[^0-9a-f]/gi, '').toLowerCase(); if (c.length !== 32) return false; ls.set('mornemer.jeton', c); return true; };
-export async function online() { if (!location.protocol.startsWith('http')) return null; try { const c = new AbortController(); setTimeout(() => c.abort(), 2500); const r = await fetch(SRV + '/api/etat', { signal: c.signal }); const j = await r.json(); return j && typeof j.joueurs === 'number' ? j : null; } catch { return null; } }
+export async function online() { if (!location.protocol.startsWith('http')) return null; try { const c = new AbortController(); setTimeout(() => c.abort(), 5000); const r = await fetch(SRV + '/api/etat', { signal: c.signal }); const j = await r.json(); return j && typeof j.joueurs === 'number' ? j : null; } catch { return null; } }
 export function net(name, cls, on, lost) {
   const tk = code();
   const w = new WebSocket((SRV || location.origin).replace(/^http/, 'ws') + '/ws'); let done = false; const end = r => { if (!done) { done = true; lost(r); } };
