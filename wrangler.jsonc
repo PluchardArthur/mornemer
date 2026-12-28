@@ -1,0 +1,10 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "mornemer",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "dist", "binding": "ASSETS", "run_worker_first": ["/ws", "/api/*"] },
+  "durable_objects": { "bindings": [{ "name": "MONDE", "class_name": "Monde" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Monde"] }],
+  "observability": { "enabled": true }
+}
