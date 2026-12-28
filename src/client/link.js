@@ -10,7 +10,10 @@ export function solo(name, cls, on) {
 }
 const SRV = location.host === 'mornemer.pages.dev' ? 'https://mornemer.arthurpluchard.workers.dev' : ''; // l'adresse pages.dev partage le même monde
 export const code = () => { let tk = ls.get('mornemer.jeton'); if (!/^[0-9a-f]{32}$/.test(tk)) { tk = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join(''); ls.set('mornemer.jeton', tk); } return tk; };
-export const setCode = c => { c = c.replace(/[^0-9a-f]/gi, '').toLowerCase(); if (c.length !== 32) return false; ls.set('mornemer.jeton', c); return true; };
+export const compte = () => ls.get('mornemer.compte');
+export const setTok = (k, nom) => { if (!compte() && nom) ls.set('mornemer.jeton.avant', ls.get('mornemer.jeton')); ls.set('mornemer.jeton', k); ls.set('mornemer.compte', nom); };
+export const sortir = () => { ls.set('mornemer.jeton', ls.get('mornemer.jeton.avant')); ls.set('mornemer.compte', null); };
+export async function api(o) { try { const r = await fetch(SRV + '/api/compte', { method: 'POST', body: JSON.stringify(o) }); return await r.json(); } catch { return { err: 'Le serveur ne répond pas. Réessaie dans un instant.' }; } }
 export async function online() { if (!location.protocol.startsWith('http')) return null; try { const c = new AbortController(); setTimeout(() => c.abort(), 5000); const r = await fetch(SRV + '/api/etat', { signal: c.signal }); const j = await r.json(); return j && typeof j.joueurs === 'number' ? j : null; } catch { return null; } }
 export function net(name, cls, on, lost) {
   const tk = code();

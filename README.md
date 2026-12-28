@@ -30,5 +30,5 @@ Groupes de 4 (expérience et quêtes partagées à moins de 60 m), réanimation,
 ## Limites actuelles
 
 - Un seul monde, 50 joueurs au plus. Cette charge n'a pas été testée.
-- Pas de comptes : le personnage en ligne est lié au navigateur, avec un code de reprise secret pour changer d'appareil.
+- Comptes par nom et code secret (haché avec PBKDF2), sans adresse e-mail : un code oublié ne peut pas être récupéré.
 - Pas de manette ni de commandes tactiles.
