@@ -1,34 +1,40 @@
-# Mornemer
+# SURCHARGE
 
-RPG d'action 3D en ligne, jouable dans le navigateur. Univers original : Cordefosse, une ville suspendue par des chaînes au-dessus d'un gouffre où l'océan se retire et revient.
+MOBA coopératif contre l'IA, jouable dans le navigateur. En 2487, RÉGIE, l'IA administrative d'Ozone, coupe le courant à toute la ville pour impayé. Quatre héros (toi et trois bots) rebranchent les quartiers un par un jusqu'à son Cœur.
+
+Ce dépôt contenait auparavant Mornemer, conservé dans la branche `mornemer-archive`.
 
 ## Lancer le jeu
 
 ```sh
 npm install
-npm run dev      # client + serveur sur http://localhost:8787
-npm test         # butin, quêtes, monde, combats
+npm run dev      # http://localhost:8787
+npm test         # parties entières jouées par les bots, compétences, boutique
 npm run deploy   # mise en ligne sur Cloudflare
 ```
 
+## Contenu
+
+- 6 héros, 24 compétences, 12 niveaux
+- 3 artères (Toits, Boulevard, Métro), 9 relais, le Périph, 3 zones pour se cacher
+- 4 types de mobs, 3 boss, un combat final en 3 phases
+- 12 greffes à répartir sur 6 emplacements, 3 courts-circuits secrets
+- La Surcharge : toutes les 4 minutes, un effet à choisir pour toute la carte
+- Partie complète ou rapide, 3 difficultés
+
 ## Organisation
 
-| Dossier | Rôle |
+| Fichier | Rôle |
 | --- | --- |
-| `src/shared/data.js` | Équilibrage : classes, ennemis, objets, quêtes |
-| `src/shared/world.js` | Zones, passerelles, décor, marées, collisions |
-| `src/shared/sim.js` | Simulation : combat, IA, butin, progression |
-| `src/client/` | Rendu three.js, interface, sons synthétisés |
-| `worker/index.js` | Serveur : un Durable Object par monde, personnages en SQLite |
-
-Le serveur décide du combat, du butin et de l'inventaire. Le mode solo exécute la même simulation dans le navigateur.
-
-## Multijoueur
-
-Groupes de 4 (expérience et quêtes partagées à moins de 60 m), réanimation, échanges validés par les deux joueurs, discussion générale et de groupe, liste des joueurs. Les boss gagnent 65 % de vie par joueur supplémentaire. `outils/reseau.mjs` teste un serveur lancé.
+| `src/shared/data.js` | Équilibrage et textes : c'est ici qu'on règle le jeu |
+| `src/shared/world.js` | Carte, collisions, recherche de chemin |
+| `src/shared/sim.js` | Règles : combat, vagues, boss, économie |
+| `src/shared/sorts.js` | Les 24 compétences |
+| `src/shared/bots.js` | Décisions des alliés |
+| `src/client/` | Rendu three.js, interface, musique et sons synthétisés |
+| `worker/index.js` | Sert les fichiers. La classe `Monde` reste déclarée pour ne pas effacer les données de l'ancien jeu |
 
 ## Limites actuelles
 
-- Un seul monde, 50 joueurs au plus. Cette charge n'a pas été testée.
-- Comptes par nom et code secret (haché avec PBKDF2), sans adresse e-mail : un code oublié ne peut pas être récupéré.
-- Pas de manette ni de commandes tactiles.
+- Un joueur avec trois bots, pas encore de multijoueur
+- Clavier et souris seulement

@@ -1,6 +1,6 @@
 {
   "name": "mornemer",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -10,12 +10,13 @@
     "deploy": "wrangler deploy"
   },
   "dependencies": {
-    "@fontsource/alegreya-sans": "^6.0.1",
-    "@fontsource/grenze": "^6.0.1",
+    "@fontsource/big-shoulders-display": "^6.0.1",
+    "@fontsource/overpass": "^6.0.1",
     "three": "^0.188.0"
   },
   "devDependencies": {
     "esbuild": "^0.28.2",
     "wrangler": "^4.177.0"
-  }
+  },
+  "description": "SURCHARGE : MOBA coopératif néon, dans le navigateur"
 }
